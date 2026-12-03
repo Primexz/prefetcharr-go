@@ -9,6 +9,11 @@ prefetch:
   min_season_progress_percent: 0
   include_current_season: false
   search_complete_seasons: false
+  # With Radarr configured, wait until this percentage of the movie has played.
+  # Set to 0 to prefetch from the first playback poll.
+  min_movie_progress_percent: 50
+  # Set to true to search all eligible missing collection movies.
+  search_all_collection_movies: false
 
 notifications:
   enabled: false
@@ -17,6 +22,9 @@ notifications:
   urls: []
   events:
     - search_submitted
+    # Uncomment either event to receive Radarr notifications.
+    # - radarr_movie_added
+    # - radarr_search_submitted
 
 jellyfin:
   url: http://jellyfin:8096
@@ -25,6 +33,11 @@ jellyfin:
 sonarr:
   url: http://sonarr:8989
   api_key: your-sonarr-api-key
+
+# Uncomment to search movie collections.
+# radarr:
+#   url: http://radarr:7878
+#   api_key: your-radarr-api-key
 
 # Empty means all users.
 allowed_users: []

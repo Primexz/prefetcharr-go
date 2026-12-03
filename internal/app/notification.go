@@ -11,7 +11,9 @@ import (
 )
 
 const (
-	notificationEventSearchSubmitted = "search_submitted"
+	notificationEventSearchSubmitted       = "search_submitted"
+	notificationEventRadarrMovieAdded      = "radarr_movie_added"
+	notificationEventRadarrSearchSubmitted = "radarr_search_submitted"
 )
 
 type notificationSender interface {
@@ -27,10 +29,12 @@ type notifier struct {
 }
 
 type notificationPayload struct {
-	SeriesTitle   string
-	Season        int32
-	User          string
-	TriggerReason string
+	SeriesTitle     string
+	Season          int32
+	CollectionTitle string
+	MovieTitles     []string
+	User            string
+	TriggerReason   string
 }
 
 func newNotifier(cfg NotificationsConfig, log *zap.Logger) (*notifier, error) {
@@ -89,7 +93,7 @@ func defaultNotificationEvents() []string {
 
 func validNotificationEvent(event string) bool {
 	switch strings.TrimSpace(event) {
-	case notificationEventSearchSubmitted:
+	case notificationEventSearchSubmitted, notificationEventRadarrMovieAdded, notificationEventRadarrSearchSubmitted:
 		return true
 	default:
 		return false
@@ -123,6 +127,10 @@ func notificationTitle(event string) string {
 	switch event {
 	case notificationEventSearchSubmitted:
 		return "prefetcharr-go search submitted"
+	case notificationEventRadarrMovieAdded:
+		return "prefetcharr-go Radarr movies added"
+	case notificationEventRadarrSearchSubmitted:
+		return "prefetcharr-go Radarr search submitted"
 	default:
 		return "prefetcharr-go notification"
 	}
@@ -135,6 +143,8 @@ func notificationMessage(event string, payload notificationPayload) string {
 	if payload.Season > 0 {
 		writeNotificationLine(&b, "Season", fmt.Sprintf("%d", payload.Season))
 	}
+	writeNotificationLine(&b, "Collection", payload.CollectionTitle)
+	writeNotificationLine(&b, "Movies", strings.Join(payload.MovieTitles, ", "))
 	writeNotificationLine(&b, "User", payload.User)
 	writeNotificationLine(&b, "Trigger", payload.TriggerReason)
 	return b.String()
