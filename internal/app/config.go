@@ -17,14 +17,17 @@ type Config struct {
 	Notifications NotificationsConfig `yaml:"notifications"`
 	Jellyfin      ServerConfig        `yaml:"jellyfin"`
 	Sonarr        ServerConfig        `yaml:"sonarr"`
+	Radarr        *ServerConfig       `yaml:"radarr"`
 	AllowedUsers  []string            `yaml:"allowed_users"`
 }
 
 type PrefetchConfig struct {
-	SeasonsAhead          int  `yaml:"seasons_ahead"`
-	MinSeasonProgress     int  `yaml:"min_season_progress_percent"`
-	IncludeCurrentSeason  bool `yaml:"include_current_season"`
-	SearchCompleteSeasons bool `yaml:"search_complete_seasons"`
+	SeasonsAhead              int  `yaml:"seasons_ahead"`
+	MinSeasonProgress         int  `yaml:"min_season_progress_percent"`
+	IncludeCurrentSeason      bool `yaml:"include_current_season"`
+	SearchCompleteSeasons     bool `yaml:"search_complete_seasons"`
+	MinMovieProgress          int  `yaml:"min_movie_progress_percent"`
+	SearchAllCollectionMovies bool `yaml:"search_all_collection_movies"`
 }
 
 type ServerConfig struct {
@@ -71,7 +74,8 @@ func LoadConfig(path string) (Config, error) {
 		Interval: Duration{Duration: 5 * time.Minute},
 		LogLevel: "info",
 		Prefetch: PrefetchConfig{
-			SeasonsAhead: 1,
+			SeasonsAhead:     1,
+			MinMovieProgress: 50,
 		},
 		Notifications: NotificationsConfig{
 			Events: defaultNotificationEvents(),
@@ -100,6 +104,14 @@ func (c Config) validate() error {
 	if strings.TrimSpace(c.Sonarr.APIKey) == "" {
 		missing = append(missing, "sonarr.api_key")
 	}
+	if c.Radarr != nil {
+		if strings.TrimSpace(c.Radarr.URL) == "" {
+			missing = append(missing, "radarr.url")
+		}
+		if strings.TrimSpace(c.Radarr.APIKey) == "" {
+			missing = append(missing, "radarr.api_key")
+		}
+	}
 	if len(missing) > 0 {
 		return fmt.Errorf("missing required config: %s", strings.Join(missing, ", "))
 	}
@@ -111,6 +123,9 @@ func (c Config) validate() error {
 	}
 	if c.Prefetch.MinSeasonProgress < 0 || c.Prefetch.MinSeasonProgress > 100 {
 		return errors.New("prefetch.min_season_progress_percent must be between 0 and 100")
+	}
+	if c.Prefetch.MinMovieProgress < 0 || c.Prefetch.MinMovieProgress > 100 {
+		return errors.New("prefetch.min_movie_progress_percent must be between 0 and 100")
 	}
 	if c.Notifications.Enabled {
 		hasURL := false

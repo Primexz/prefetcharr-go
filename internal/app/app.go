@@ -12,12 +12,14 @@ import (
 const dedupeTTL = 7 * 24 * time.Hour
 
 type App struct {
-	cfg      Config
-	log      *zap.Logger
-	jellyfin *JellyfinClient
-	sonarr   *SonarrClient
-	dedupe   *dedupe
-	notifier *notifier
+	cfg           Config
+	log           *zap.Logger
+	jellyfin      *JellyfinClient
+	sonarr        *SonarrClient
+	radarr        *RadarrClient
+	dedupe        *dedupe[seasonKey]
+	movieSearches *dedupe[int32]
+	notifier      *notifier
 }
 
 func New(cfg Config, log *zap.Logger) (*App, error) {
@@ -26,14 +28,19 @@ func New(cfg Config, log *zap.Logger) (*App, error) {
 		return nil, err
 	}
 
-	return &App{
+	app := &App{
 		cfg:      cfg,
 		log:      log,
 		jellyfin: NewJellyfinClient(cfg.Jellyfin),
 		sonarr:   NewSonarrClient(cfg.Sonarr),
-		dedupe:   newDedupe(dedupeTTL),
+		dedupe:   newDedupe[seasonKey](dedupeTTL),
 		notifier: notifier,
-	}, nil
+	}
+	if cfg.Radarr != nil {
+		app.radarr = NewRadarrClient(*cfg.Radarr)
+		app.movieSearches = newDedupe[int32](dedupeTTL)
+	}
+	return app, nil
 }
 
 func (a *App) Run(ctx context.Context) error {
@@ -57,13 +64,18 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) tick(ctx context.Context) error {
-	items, err := a.jellyfin.NowPlaying(ctx)
+	items, err := a.jellyfin.NowPlaying(ctx, a.radarr != nil)
 	if err != nil {
 		return err
 	}
+	var movies []NowPlaying
 	for _, np := range items {
 		if !a.userAllowed(np.UserName) {
 			a.log.Debug("skip user", zap.String("user", np.UserName), zap.String("title", np.Title))
+			continue
+		}
+		if np.Movie != nil {
+			movies = append(movies, np)
 			continue
 		}
 		if err := a.prefetch(ctx, np); err != nil {
@@ -73,6 +85,22 @@ func (a *App) tick(ctx context.Context) error {
 				zap.Error(err),
 			)
 		}
+	}
+	var results []collectionPrefetchResult
+	for _, np := range movies {
+		if ctx.Err() != nil {
+			break
+		}
+		result, err := a.prefetchCollection(ctx, np)
+		if err != nil {
+			a.log.Warn("movie prefetch failed", zap.String("title", np.Title), zap.Error(err))
+		}
+		if len(result.addedMovies) > 0 || len(result.searchedMovies) > 0 {
+			results = append(results, result)
+		}
+	}
+	for _, result := range results {
+		a.notifyCollectionPrefetch(result)
 	}
 	return nil
 }

@@ -7,19 +7,19 @@ type seasonKey struct {
 	Season   int32
 }
 
-type dedupe struct {
+type dedupe[K comparable] struct {
 	ttl  time.Duration
-	seen map[seasonKey]time.Time
+	seen map[K]time.Time
 }
 
-func newDedupe(ttl time.Duration) *dedupe {
-	return &dedupe{
+func newDedupe[K comparable](ttl time.Duration) *dedupe[K] {
+	return &dedupe[K]{
 		ttl:  ttl,
-		seen: make(map[seasonKey]time.Time),
+		seen: make(map[K]time.Time),
 	}
 }
 
-func (d *dedupe) Seen(key seasonKey, now time.Time) bool {
+func (d *dedupe[K]) Seen(key K, now time.Time) bool {
 	for k, t := range d.seen {
 		if now.Sub(t) > d.ttl {
 			delete(d.seen, k)
@@ -31,6 +31,6 @@ func (d *dedupe) Seen(key seasonKey, now time.Time) bool {
 	return false
 }
 
-func (d *dedupe) Mark(key seasonKey, now time.Time) {
+func (d *dedupe[K]) Mark(key K, now time.Time) {
 	d.seen[key] = now
 }
